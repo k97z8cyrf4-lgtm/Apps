@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Handwärmer</title>
+<meta name="claude:search" content="Handwärmer-App: Eine Seite mit einem großen Start-Knopf, die CPU und GPU des Geräts auslastet, damit es sich erwärmt. Regler für Intensität und Timer, Akku-Anzeige und automatische Abschaltung. Dunkles Design in Orange und Rot. Auch: Phone Heater, Handy-Heizung.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#120805;color:#ffe9d6;font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);text-align:center}
+#glow{position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,#ff5a1f 0,transparent 60%);opacity:0;transition:opacity 1.5s;pointer-events:none}
+body.on #glow{opacity:.55}
+canvas{position:fixed;left:0;top:0;width:1px;height:1px;opacity:.01;pointer-events:none}
+h1{margin:0;font-size:26px}
+#btn{width:190px;height:190px;border-radius:50%;border:0;font-size:24px;font-weight:700;color:#fff;background:linear-gradient(135deg,#ff8a1f,#e0281c);box-shadow:0 0 40px #ff5a1f88;cursor:pointer;position:relative}
+body.on #btn{animation:p 1.6s infinite}
+@keyframes p{50%{box-shadow:0 0 90px #ff5a1fcc;transform:scale(1.04)}}
+.row{width:min(340px,100%);display:flex;flex-direction:column;gap:6px;position:relative}
+.row label{display:flex;justify-content:space-between}
+input[type=range]{width:100%;accent-color:#ff6a2a}
+.tog{display:flex;gap:8px;align-items:center;justify-content:center}
+#info{font-size:14px;opacity:.85;min-height:20px;position:relative}
+small{opacity:.55;max-width:340px;position:relative}
+</style>
+</head>
+<body>
+<div id="glow"></div><canvas id="gl" width="256" height="256"></canvas>
+<h1>🔥 Handwärmer</h1>
+<button id="btn">START</button>
+<div class="row"><label>Intensität <b id="iv">100%</b></label><input id="int" type="range" min="10" max="100" value="100"></div>
+<div class="row"><label>Auto-Stopp <b id="tv">15 min</b></label><input id="tim" type="range" min="1" max="60" value="15"></div>
+<div class="tog"><input id="gpu" type="checkbox" checked><label for="gpu">GPU auch belasten (heißer)</label></div>
+<div id="info">Bereit.</div>
+<small>Hinweis: Akku-Verschleiß und Überhitzung möglich. Handy nicht abdecken, nicht beim Laden nutzen. Stoppt automatisch bei Akku &lt; 15 %.</small>
+<script>
+const $=id=>document.getElementById(id);
+let workers=[],raf=0,end=0,tick=0,lock=null,on=false,gl,prog;
+const cores=Math.max(1,navigator.hardwareConcurrency||4);
+const wsrc=`let run=true,duty=1,x=1.1;
+onmessage=e=>{if(e.data.duty!==undefined)duty=e.data.duty;if(e.data.go){loop()}};
+function loop(){const t=performance.now();while(performance.now()-t<50*duty){for(let i=0;i<2e5;i++){x=Math.sin(x)*Math.cos(x)+Math.sqrt(x*x+1.0001)%7}}
+setTimeout(loop,50*(1-duty)+0)}`;
+const wurl=URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'}));
+$('int').oninput=e=>{$('iv').textContent=e.target.value+'%';workers.forEach(w=>w.postMessage({duty:e.target.value/100}))};
+$('tim').oninput=e=>{$('tv').textContent=e.target.value+' min';if(on)end=Date.now()+e.target.value*6e4};
+function initGL(){
+ gl=$('gl').getContext('webgl');if(!gl)return false;
+ const vs='attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}';
+ const fs='precision highp float;uniform float t;void main(){vec2 u=gl_FragCoord.xy/256.;float a=0.;for(int i=0;i<600;i++){a+=sin(u.x*float(i)+t)*cos(u.y*float(i)-t);u=fract(u*1.01+a*.001);}gl_FragColor=vec4(vec3(a*.0001+.5),1);}';
+ const sh=(ty,s)=>{const o=gl.createShader(ty);gl.shaderSource(o,s);gl.compileShader(o);return o};
+ prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vs));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
+ const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ const l=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);return true}
+function frame(t){if(!on)return;if($('gpu').checked&&gl){gl.uniform1f(gl.getUniformLocation(prog,'t'),t/1000);for(let i=0;i<3;i++)gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}raf=requestAnimationFrame(frame)}
+async function start(){
+ on=true;document.body.classList.add('on');$('btn').textContent='STOPP';
+ const d=$('int').value/100;
+ for(let i=0;i<cores;i++){const w=new Worker(wurl);w.postMessage({duty:d,go:1});workers.push(w)}
+ if(!gl)initGL();raf=requestAnimationFrame(frame);
+ end=Date.now()+$('tim').value*6e4;
+ try{lock=await navigator.wakeLock.request('screen')}catch(e){}
+ tick=setInterval(update,1000);update()}
+function stop(msg){
+ on=false;document.body.classList.remove('on');$('btn').textContent='START';
+ workers.forEach(w=>w.terminate());workers=[];cancelAnimationFrame(raf);clearInterval(tick);
+ try{lock&&lock.release()}catch(e){}lock=null;$('info').textContent=msg||'Gestoppt.'}
+async function update(){
+ const left=Math.max(0,end-Date.now()),m=Math.floor(left/6e4),s=String(Math.floor(left%6e4/1e3)).padStart(2,'0');
+ let txt=`${cores} Kerne aktiv · noch ${m}:${s}`;
+ try{const b=await navigator.getBattery();txt+=` · Akku ${Math.round(b.level*100)}%`;
+  if(b.level<.15&&!b.charging)return stop('Gestoppt: Akku unter 15 %.')}catch(e){}
+ if(!left)return stop('Timer abgelaufen.');
+ if(on)$('info').textContent=txt}
+$('btn').onclick=()=>on?stop():start();
+document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden&&!lock)navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>lock=l).catch(()=>{})});
+</script>
+</body>
+</html>
