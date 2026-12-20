@@ -74,13 +74,14 @@ final class WebViewStore: NSObject, ObservableObject {
     }
 
     func logout() {
-        WKWebsiteDataStore.default().removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
-            modifiedSince: .distantPast
-        ) { [weak self] in
-            self?.lastPath = nil
-            self?.sharedItem = nil
-            self?.openInbox()
+        Task {
+            await WKWebsiteDataStore.default().removeData(
+                ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+                modifiedSince: .distantPast
+            )
+            lastPath = nil
+            sharedItem = nil
+            openInbox()
         }
     }
 
