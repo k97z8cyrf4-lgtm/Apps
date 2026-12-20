@@ -1,0 +1,78 @@
+name: Freundesfeed iOS (IPA)
+
+on:
+  push:
+    paths:
+      - 'freundesfeed-ios/**'
+      - '.github/workflows/freundesfeed-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: freundesfeed-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: freundesfeed-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Werkzeuge
+        run: |
+          xcodebuild -version
+          brew install xcodegen xcbeautify
+
+      - name: Xcode-Projekt erzeugen
+        run: xcodegen generate
+
+      - name: Unit-Tests (Simulator)
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries
+            | map(select(.key | contains("iOS"))) | sort_by(.key) | reverse
+            | map(.value[]) | map(select(.name | startswith("iPhone")))
+            | .[0].udid')
+          echo "Simulator: $UDID"
+          xcodebuild test \
+            -project Freundesfeed.xcodeproj -scheme Freundesfeed \
+            -destination "id=$UDID" \
+            | xcbeautify --renderer github-actions
+
+      - name: IPA bauen (unsigniert)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Freundesfeed.xcodeproj -scheme Freundesfeed \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | xcbeautify --renderer github-actions
+          rm -rf Payload Freundesfeed.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Freundesfeed.app Payload/
+          zip -qry Freundesfeed.ipa Payload
+          ls -lh Freundesfeed.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Freundesfeed-ipa
+          path: freundesfeed-ios/Freundesfeed.ipa
+
+      - name: Release „freundesfeed-latest“ aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete freundesfeed-latest --yes --cleanup-tag || true
+          gh release create freundesfeed-latest Freundesfeed.ipa \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Freundesfeed (neuester Build)" \
+            --notes "Unsignierte IPA von Commit ${GITHUB_SHA::7}. Mit Sideloadly, AltStore o. Ä. signieren und installieren."

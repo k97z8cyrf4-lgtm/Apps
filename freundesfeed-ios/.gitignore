@@ -1,0 +1,5 @@
+# Erzeugt von XcodeGen / xcodebuild
+Freundesfeed.xcodeproj/
+build/
+Payload/
+*.ipa
