@@ -53,7 +53,7 @@ final class WebViewStore: NSObject, ObservableObject {
         webView.load(URLRequest(url: ZoneRules.inboxURL))
     }
 
-    private var limitReached: Bool { tracker?.isExhausted ?? false }
+    private var isLimitReached: Bool { tracker?.isExhausted ?? false }
 
     // MARK: - Aktionen aus der Oberfläche
 
@@ -62,7 +62,7 @@ final class WebViewStore: NSObject, ObservableObject {
     }
 
     func openFeed() {
-        guard !limitReached else {
+        guard !isLimitReached else {
             notice = Self.limitNotice
             return
         }
@@ -105,7 +105,7 @@ final class WebViewStore: NSObject, ObservableObject {
     /// Seitenwechsel innerhalb der Instagram-Web-App (ohne Neuladen), gemeldet von nav.js.
     private func handleReported(host: String, path: String, kind: NavKind) {
         let result = ZoneRules.classify(host: host, path: path, previousPath: lastPath, sharedItem: sharedItem)
-        guard result.zone == .limited, limitReached else {
+        guard result.zone == .limited, isLimitReached else {
             commit(path: path, result: result)
             return
         }
@@ -169,7 +169,7 @@ extension WebViewStore: WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandl
                 return .allow
             }
             let result = ZoneRules.classify(host: url.host, path: url.path, previousPath: lastPath, sharedItem: sharedItem)
-            if result.zone == .limited && limitReached {
+            if result.zone == .limited && isLimitReached {
                 notice = Self.limitNotice
                 return .cancel
             }

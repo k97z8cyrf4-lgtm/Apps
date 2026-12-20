@@ -26,7 +26,7 @@ final class UsageTrackerTests: XCTestCase {
 
     /// Tickt in 1-Sekunden-Schritten und sammelt die Ereignisse.
     private func run(_ tracker: UsageTracker, seconds: Int) -> [TickEvent] {
-        (0..<seconds).map { _ in tracker.tick(delta: 1, countable: true) }.filter { $0 != .none }
+        (0..<seconds).map { _ in tracker.tick(delta: 1, countable: true) }.filter { $0 != TickEvent.none }
     }
 
     func testCountsOnlyWhenCountable() {
