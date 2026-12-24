@@ -5,7 +5,7 @@ import WebKit
 /// Die Beschreibung entsteht in filter.js und enthält keine Texte, Namen oder Bilder.
 @MainActor
 enum Diagnose {
-    static func copy(from webView: WKWebView, in world: WKContentWorld, nativeShape: String?) async -> String {
+    static func copy(from webView: WKWebView, in world: WKContentWorld, native: NativeFeed) async -> String {
         let result = try? await webView.evaluateJavaScript(
             "window.__kg ? window.__kg.diagnose() : null", in: nil, contentWorld: world
         )
@@ -14,7 +14,11 @@ enum Diagnose {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         var text = "Kurzgram \(version), iOS \(UIDevice.current.systemVersion)\n\(report)"
-        if let nativeShape { text += "\n\nLetzte Antwort im nativen Feed:\n\(nativeShape)" }
+        if native.isEnabled {
+            text += "\n\nNativer Feed: \(native.list.posts.count) Posts, \(native.stories.count) Stories"
+            text += "\nFehler: \(native.errorText ?? "keiner")"
+            text += "\nLetzte Antwort: \(native.lastShape ?? "keine")"
+        }
         UIPasteboard.general.string = text
         return "Diagnose kopiert. Du kannst sie jetzt einfügen und verschicken."
     }

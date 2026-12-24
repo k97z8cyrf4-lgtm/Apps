@@ -113,6 +113,8 @@ jobs:
           diagnose start
           foto anmeldung 40 -write-diagnosis -open /accounts/login/
           diagnose anmeldung
+          foto anfrage 45 -probe-api
+          diagnose anfrage
           foto nativ-feed 15 -demo-feed
           foto nativ-story 20 -demo-feed -demo-story
       - uses: actions/upload-artifact@v4

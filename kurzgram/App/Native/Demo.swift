@@ -64,6 +64,37 @@ enum Demo {
         }
     }
 
+    /// Stellt eine echte Anfrage und lädt dabei die Seite neu, wie beim Einschalten des nativen Feeds.
+    /// Ohne Anmeldung ist „Bitte melde dich zuerst an“ die richtige Antwort.
+    static func probe(_ browser: Browser) {
+        guard ProcessInfo.processInfo.arguments.contains("-probe-api"), !hasProbed else { return }
+        hasProbed = true
+        Task {
+            var lines: [String] = []
+            for reloads in [false, true] {
+                try? await Task.sleep(for: .seconds(15))
+                let answer = Task { await outcome(of: browser) }
+                if reloads {
+                    try? await Task.sleep(for: .milliseconds(30))
+                    browser.open(RouteGuard.homePath)
+                }
+                lines.append("neu geladen \(reloads): \(await answer.value)")
+                let file = URL.documentsDirectory.appending(path: "diagnose.txt")
+                try? lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+            }
+        }
+    }
+
+    private static var hasProbed = false
+
+    private static func outcome(of browser: Browser) async -> String {
+        do {
+            return JSONShape.describe(try await browser.requestAPI(InstagramAPI.timelinePath(cursor: nil)))
+        } catch {
+            return (error as? InstagramError)?.text ?? "\(error)"
+        }
+    }
+
     static func image(for url: URL) -> UIImage {
         let number = Int(url.host ?? "") ?? 0
         let hue = CGFloat(number * 37 % 100) / 100

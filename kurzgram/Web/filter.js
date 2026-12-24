@@ -231,8 +231,18 @@
 
   // --- Ablauf -----------------------------------------------------------------
 
-  let shownPath = null;
+  // Ein Fehler im Filter darf weder die Seite noch den nativen Feed lahmlegen.
+  let filterError = null;
   function update() {
+    try {
+      applyFilter();
+    } catch (error) {
+      filterError = String(error);
+    }
+  }
+
+  let shownPath = null;
+  function applyFilter() {
     ensureStyle();
     shownPath = location.pathname;
     root.classList.toggle('kg-home', isHome());
@@ -293,6 +303,7 @@
     const lines = [
       `Seite ${pathPattern(location.href)}`,
       `Fenster ${innerWidth}x${innerHeight}`,
+      `Filterfehler ${filterError || 'keiner'}`,
       `Posts ${nextIndex}, erlaubt ${limit}, Ende ${atLimit}`,
       `Leiste ${findNav() ? 'gefunden' : 'fehlt'}, Profil ${reportedProfile ? 'gefunden' : 'fehlt'}`,
     ];

@@ -96,7 +96,7 @@ struct RootView: View {
 
     private var tabBar: some View {
         HStack(spacing: 0) {
-            tab("Feed", "house", selected: path == "/") { browser.open(RouteGuard.homePath) }
+            tab("Feed", "house", selected: path == "/") { browser.openFeed() }
             tab("Suche", "magnifyingglass", selected: path.hasPrefix("/explore")) {
                 browser.open(RouteGuard.searchPath)
             }

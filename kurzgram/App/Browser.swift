@@ -26,6 +26,8 @@ final class Browser: NSObject, ObservableObject {
     private var redirects: [String: Date] = [:]
     private var observers: Set<AnyCancellable> = []
     private var createTask: Task<Void, Never>?
+    /// Zählt geladene Seiten, um Neuladen während einer Anfrage zu erkennen.
+    private var pageNumber = 0
 
     /// Gesperrt und gerade nicht in den Nachrichten.
     var showsLock: Bool { usage.isLocked && !RouteGuard.isAllowedWhileLocked(url) }
@@ -73,6 +75,7 @@ final class Browser: NSObject, ObservableObject {
 
     func openStartPage() {
         #if DEBUG
+        Demo.probe(self)
         if let path = Demo.startPath, webView.url == nil { return open(path) }
         #endif
         guard webView.url == nil, !usage.isLocked else { return }
@@ -121,14 +124,23 @@ final class Browser: NSObject, ObservableObject {
 
     func copyDiagnosis() {
         Task {
-            let result = await Diagnose.copy(from: webView, in: world, nativeShape: native.lastShape)
+            let result = await Diagnose.copy(from: webView, in: world, native: native)
             show(result)
         }
     }
 
     func setNativeFeed(_ on: Bool) {
         native.setEnabled(on)
-        if on { open(RouteGuard.homePath) }
+        // Nur wechseln, wenn nötig: Neuladen würde die erste Anfrage des Feeds abbrechen.
+        if on, url?.path != "/" { open(RouteGuard.homePath) }
+    }
+
+    func openFeed() {
+        if showsNativeFeed {
+            Task { await native.refresh() }
+        } else {
+            open(RouteGuard.homePath)
+        }
     }
 
     func show(_ text: String) {
@@ -214,10 +226,41 @@ final class Browser: NSObject, ObservableObject {
     }
 
     /// Fragt aus der geladenen Seite heraus an, also mit der normalen Web-Anmeldung.
-    private func requestAPI(_ path: String) async throws -> [String: Any] {
-        let value = try await webView.callAsyncJavaScript(
-            "return await window.__kg.api(path)", arguments: ["path": path], in: nil, contentWorld: world
-        )
+    /// Lädt die Seite währenddessen neu, geht die Antwort verloren. Dann noch einmal fragen.
+    func requestAPI(_ path: String) async throws -> [String: Any] {
+        for _ in 0..<2 {
+            await waitUntilReady()
+            let page = pageNumber
+            do {
+                return try await requestOnce(path)
+            } catch let failure as ScriptFailure where isReady && page == pageNumber {
+                throw InstagramError.unexpected(failure.reason)
+            } catch is ScriptFailure {
+                continue
+            }
+        }
+        throw InstagramError.unexpected("Seite wurde neu geladen")
+    }
+
+    private struct ScriptFailure: Error { let reason: String }
+
+    private func waitUntilReady() async {
+        for _ in 0..<60 where !isReady {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+    }
+
+    private func requestOnce(_ path: String) async throws -> [String: Any] {
+        let value: Any?
+        do {
+            value = try await webView.callAsyncJavaScript(
+                "return await window.__kg.api(path)", arguments: ["path": path], in: nil, contentWorld: world
+            )
+        } catch {
+            // Der eigentliche Grund steht nur hier, die normale Beschreibung ist nichtssagend.
+            let details = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+            throw ScriptFailure(reason: details ?? error.localizedDescription)
+        }
         guard let answer = value as? [String: Any],
               let status = answer["status"] as? Int,
               let body = answer["body"] as? String
@@ -322,7 +365,12 @@ extension Browser: WKNavigationDelegate {
         #if DEBUG
         Demo.writeDiagnosis(of: webView, in: world)
         #endif
+        pageNumber += 1
         isReady = webView.url.map(RouteGuard.isInstagram) ?? false
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        isReady = false
     }
 
     func webView(
@@ -330,6 +378,8 @@ extension Browser: WKNavigationDelegate {
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
+        // Die vorherige Seite ist noch da und kann weiter benutzt werden.
+        isReady = pageNumber > 0
         let code = (error as NSError).code
         // 102: von den eigenen Regeln abgebrochen, kein Fehler.
         guard code != NSURLErrorCancelled, code != 102 else { return }

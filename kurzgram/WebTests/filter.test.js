@@ -34,6 +34,7 @@ async function open(url, options = {}) {
     window.sent = [];
     window.webkit = { messageHandlers: { kg: { postMessage: (m) => window.sent.push(m) } } };
   });
+  if (options.before) await page.addInitScript(options.before);
   await page.addInitScript(script);
   await page.goto(`https://www.instagram.com${url}`);
   await page.waitForTimeout(200);
@@ -167,6 +168,15 @@ describe('Filter', { concurrency: 4 }, () => {
     for (const secret of ['geheimer', 'Geheimer', 'A0', 'Profilbild', 'Post 1', 'Logo']) {
       assert.ok(!report.includes(secret), secret);
     }
+  });
+
+  test('Fehler im Filter legt den nativen Feed nicht lahm', async () => {
+    const page = await open('/', { before: () => {
+      Element.prototype.getBoundingClientRect = () => { throw new Error('kaputt'); };
+    } });
+    await page.route('**/api/**', (route) => route.fulfill({ body: '{}' }));
+    const answer = await page.evaluate(() => window.__kg.api('/api/v1/feed/reels_tray/'));
+    assert.deepEqual(answer, { status: 200, body: '{}' });
   });
 
   test('nativer Feed darf nur lesen und nur drei Adressen', async () => {
