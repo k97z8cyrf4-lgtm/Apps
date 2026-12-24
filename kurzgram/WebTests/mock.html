@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- Nachbau der Struktur von Instagram-Web. Kein Inhalt von Instagram. -->
+<html lang="de">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; font-family: sans-serif; }
+  article { height: 500px; border-bottom: 1px solid #ccc; }
+  .bottom { position: fixed; bottom: 0; left: 0; right: 0; height: 48px; display: flex; gap: 20px; background: #fff; }
+  .loader { height: 40px; }
+</style>
+<body>
+<div id="app"><div>
+  <header><a href="/">Logo</a>
+    <div role="button" id="create"><svg aria-label="Neuer Beitrag" width="24" height="24"><path d="M0 0"/></svg></div>
+    <a href="/notifications/">Herz</a>
+  </header>
+  <section><main></main></section>
+  <div><div class="bottom">
+    <a href="/">Start</a><a href="/explore/">Entdecken</a><a href="/reels/">Reels</a>
+    <a href="/direct/inbox/">Nachrichten</a><a href="/geheimer.name/"><img alt="Profilbild von geheimer.name"></a>
+  </div></div>
+</div></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const mode = params.get('mode') || 'observer';
+  const virtual = params.has('virtual');
+  const main = document.querySelector('main');
+  window.loads = 0;
+  window.created = 0;
+  document.getElementById('create').addEventListener('click', () => window.created++);
+
+  let next = 0, observer = null, busy = false;
+  window.mount = function (prefix) {
+    if (observer) observer.disconnect();
+    next = 0;
+    main.innerHTML = '<div id="feed"><div class="stories"><a href="/stories/x/1/">Story</a></div><div><div class="list"></div></div><div class="loader"></div></div><footer>Vorschläge</footer>';
+    add(prefix);
+    if (mode === 'observer') {
+      observer = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) load(prefix); }, { rootMargin: '600px' });
+      observer.observe(main.querySelector('.loader'));
+    }
+  };
+  function add(prefix) {
+    const list = main.querySelector('.list');
+    for (let i = 0; i < 4; i++) {
+      const a = document.createElement('article');
+      const n = next++;
+      // Wie bei Instagram kommt der Link erst nach dem Platzhalter.
+      a.innerHTML = '<p>Geheimer Text</p>';
+      setTimeout(() => { a.insertAdjacentHTML('beforeend', `<a href="/p/${prefix}${n}/">Post ${n}</a>`); }, 30);
+      a.dataset.n = n;
+      list.append(a);
+    }
+    if (virtual) while (list.children.length > 12) list.firstChild.remove();
+  }
+  function load(prefix) {
+    if (busy) return;
+    busy = true;
+    window.loads++;
+    setTimeout(() => {
+      busy = false;
+      if (!main.querySelector('.list')) return;
+      add(prefix);
+      // Beobachter meldet nur Änderungen, deshalb neu ansetzen.
+      if (observer) { const l = main.querySelector('.loader'); observer.unobserve(l); observer.observe(l); }
+    }, 60);
+  }
+  if (mode === 'scroll') addEventListener('scroll', () => {
+    if (innerHeight + scrollY > document.documentElement.scrollHeight - 600) load('A');
+  });
+  if (location.pathname === '/') mount('A');
+  else main.innerHTML = '<input id="q"><a href="/p/X1/">Raster</a><a href="/jemand/">Jemand</a>';
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+*.xcodeproj
+build/
+node_modules/
+WebTests/package-lock.json
+.DS_Store

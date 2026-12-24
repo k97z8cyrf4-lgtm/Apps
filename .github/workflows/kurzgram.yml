@@ -1,0 +1,91 @@
+name: Kurzgram
+
+on:
+  push:
+    paths: ["kurzgram/**", ".github/workflows/kurzgram.yml", "!**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kurzgram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  filter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    defaults:
+      run:
+        working-directory: kurzgram/WebTests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npm test
+        env:
+          BROWSER: ${{ matrix.browser }}
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      NSUnbufferedIO: "YES"
+    defaults:
+      run:
+        working-directory: kurzgram
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen
+      - name: Simulator wählen
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          runtimes = [r for r in devices if '.iOS-' in r]
+          runtimes.sort(key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-')])
+          print(next(d['udid'] for r in reversed(runtimes) for d in devices[r] if d['name'].startswith('iPhone')))")
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+      - name: Testen
+        run: |
+          xcodebuild test -project Kurzgram.xcodeproj -scheme Kurzgram \
+            -destination "id=$SIMULATOR" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: IPA bauen
+        run: |
+          xcodebuild build -project Kurzgram.xcodeproj -scheme Kurzgram -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/Kurzgram.app build/ipa/Payload/
+          test -f build/ipa/Payload/Kurzgram.app/filter.js
+          test -f build/ipa/Payload/Kurzgram.app/filter.css
+          (cd build/ipa && zip -qry ../Kurzgram.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kurzgram-ipa
+          path: kurzgram/build/Kurzgram.ipa
+          if-no-files-found: error
+      - name: App starten und Bildschirmfoto machen
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" -b
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/Kurzgram.app
+          xcrun simctl launch "$SIMULATOR" app.kurzgram.privat
+          sleep 25
+          xcrun simctl io "$SIMULATOR" screenshot build/start.png
+          # Schlägt fehl, wenn die App inzwischen abgestürzt ist.
+          xcrun simctl spawn "$SIMULATOR" launchctl list | grep app.kurzgram.privat
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bildschirmfoto
+          path: kurzgram/build/start.png
+          if-no-files-found: ignore

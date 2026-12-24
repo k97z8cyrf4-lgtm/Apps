@@ -1,0 +1,77 @@
+/* Reels und Explore: überall weg. Die Suche liegt unter /explore/search/ und bleibt. */
+a[href="/reels/"],
+a[href^="/reels/?"],
+a[href="/explore/"],
+a[href^="/explore/?"],
+a[href^="/explore/people"] {
+  display: none !important;
+}
+
+/* Landet die Suche auf /explore/, bleiben nur Suchfeld und Treffer sichtbar. */
+html.kg-explore main a[href*="/p/"],
+html.kg-explore main a[href*="/reel/"] {
+  display: none !important;
+}
+
+/* Die Leiste von Instagram ist doppelt, die App bringt eine eigene mit. */
+html:not(.kg-show-nav) [data-kg-nav] {
+  display: none !important;
+}
+
+/* Alles nach dem letzten erlaubten Post, inklusive Nachlade-Element. */
+html.kg-home [data-kg-cut] {
+  display: none !important;
+}
+
+html.kg-home [data-kg-last] {
+  margin-bottom: 150px !important;
+}
+
+#kg-more {
+  all: initial;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2147483000;
+  display: none;
+  box-sizing: border-box;
+  padding: 16px 20px 20px;
+  text-align: center;
+  font: 15px/1.4 -apple-system, system-ui, sans-serif;
+  color: #1c1c1e;
+  background: #ffffff;
+  border-top: 1px solid #d8d8dc;
+}
+
+#kg-more.kg-visible {
+  display: block;
+}
+
+#kg-more button {
+  all: initial;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  border-radius: 12px;
+  text-align: center;
+  font: 600 16px/48px -apple-system, system-ui, sans-serif;
+  color: #1c1c1e;
+  background: #e9e9ee;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  #kg-more {
+    color: #f2f2f7;
+    background: #1c1c1e;
+    border-top-color: #38383a;
+  }
+
+  #kg-more button {
+    color: #f2f2f7;
+    background: #3a3a3c;
+  }
+}
