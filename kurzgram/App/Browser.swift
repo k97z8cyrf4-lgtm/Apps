@@ -26,7 +26,6 @@ final class Browser: NSObject, ObservableObject {
     private var redirects: [String: Date] = [:]
     private var observers: Set<AnyCancellable> = []
     private var createTask: Task<Void, Never>?
-    private var hasStarted = false
 
     /// Gesperrt und gerade nicht in den Nachrichten.
     var showsLock: Bool { usage.isLocked && !RouteGuard.isAllowedWhileLocked(url) }
@@ -73,12 +72,11 @@ final class Browser: NSObject, ObservableObject {
     // MARK: Aktionen
 
     func openStartPage() {
-        guard !hasStarted, !usage.isLocked else { return }
-        hasStarted = true
-        // Ohne Anmeldung zeigt die Startseite nur Werbung für die offizielle App.
-        updateLogin { [weak self] loggedIn in
-            self?.open(loggedIn ? RouteGuard.homePath : RouteGuard.loginPath)
-        }
+        #if DEBUG
+        if let path = Demo.startPath, webView.url == nil { return open(path) }
+        #endif
+        guard webView.url == nil, !usage.isLocked else { return }
+        open(RouteGuard.homePath)
     }
 
     func open(_ path: String) {
@@ -98,12 +96,7 @@ final class Browser: NSObject, ObservableObject {
 
     func reload() {
         errorText = nil
-        if webView.url == nil {
-            hasStarted = false
-            openStartPage()
-        } else {
-            webView.reload()
-        }
+        if webView.url == nil { openStartPage() } else { webView.reload() }
     }
 
     func goBack() { webView.goBack() }
@@ -209,16 +202,14 @@ final class Browser: NSObject, ObservableObject {
 
     // MARK: Nativer Feed
 
-    private func updateLogin(then done: @escaping (Bool) -> Void = { _ in }) {
+    private func updateLogin() {
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
             let loggedIn = cookies.contains {
                 $0.name == "ds_user_id" && !$0.value.isEmpty && $0.domain.hasSuffix("instagram.com")
             }
-            if let self, self.isLoggedIn != loggedIn {
-                self.isLoggedIn = loggedIn
-                self.updatePlayback()
-            }
-            done(loggedIn)
+            guard let self, self.isLoggedIn != loggedIn else { return }
+            self.isLoggedIn = loggedIn
+            self.updatePlayback()
         }
     }
 
@@ -309,6 +300,21 @@ extension Browser: WKNavigationDelegate {
         case .ignore:
             return .cancel
         }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse
+    ) async -> WKNavigationResponsePolicy {
+        guard navigationResponse.isForMainFrame,
+              let status = (navigationResponse.response as? HTTPURLResponse)?.statusCode,
+              status == 429 || status >= 500
+        else { return .allow }
+        // Solche Antworten sind leer. Ohne Hinweis sähe man nur eine weiße Seite.
+        errorText = status == 429
+            ? "Instagram bremst gerade die Anfragen. Warte ein paar Minuten."
+            : "Instagram hat gerade ein Problem (Fehler \(status))."
+        return .cancel
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

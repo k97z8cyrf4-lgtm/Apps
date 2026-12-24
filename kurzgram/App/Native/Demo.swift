@@ -8,6 +8,13 @@ enum Demo {
     static let isActive = ProcessInfo.processInfo.arguments.contains("-demo-feed")
     static let showsStory = ProcessInfo.processInfo.arguments.contains("-demo-story")
 
+    /// Für Probeläufe: `-open /pfad/`.
+    static let startPath: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-open"), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }()
+
     private static let names = ["lina.k", "tom_unterwegs", "cafe.nord", "mira", "jonas.foto"]
 
     static let stories: [StoryReel] = names.indices.map { index in
@@ -21,11 +28,12 @@ enum Demo {
     static let posts: [Post] = (0..<14).map(post)
 
     private static func post(_ number: Int) -> Post {
-        let count = number % 2 == 0 ? 3 : 1
+        let count = number % 2 == 0 ? 1 : 3
+        let ratio = number % 4 == 0 ? 0.8 : 1
         var media: [MediaItem] = []
         for index in 0..<count {
             media.append(MediaItem(
-                id: "\(number)-\(index)", imageURL: url(number + index + 1), videoURL: nil, aspectRatio: 1
+                id: "\(number)-\(index)", imageURL: url(number + index + 1), videoURL: nil, aspectRatio: ratio
             ))
         }
         let hours = Double(number * 5 + 2)

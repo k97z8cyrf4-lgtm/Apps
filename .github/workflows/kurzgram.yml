@@ -100,8 +100,19 @@ jobs:
             sips -Z 1000 -s format jpeg -s formatOptions 45 "build/fotos/$name.png" --out "build/$name.jpg" > /dev/null
             base64 -i "build/$name.jpg" | fold -w 3000 | sed "s/^/FOTO $name /"
           }
-          foto anmeldung 25 -write-diagnosis
-          cat "$(xcrun simctl get_app_container "$SIMULATOR" app.kurzgram.privat data)/Documents/diagnose.txt" | sed "s/^/DIAGNOSE /" || true
+          # Was antwortet Instagram diesem Rechner? Hilft zu erkennen, ob ein leeres Foto an uns liegt.
+          for pfad in "/?variant=following" "/accounts/login/"; do
+            curl -s -o /dev/null -m 20 -w "ANTWORT $pfad %{http_code} %{size_download} Bytes\n" \
+              -A "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" \
+              "https://www.instagram.com$pfad" || true
+          done
+          diagnose() {
+            sed "s/^/DIAGNOSE $1 /" "$(xcrun simctl get_app_container "$SIMULATOR" app.kurzgram.privat data)/Documents/diagnose.txt" || true
+          }
+          foto start 40 -write-diagnosis
+          diagnose start
+          foto anmeldung 40 -write-diagnosis -open /accounts/login/
+          diagnose anmeldung
           foto nativ-feed 15 -demo-feed
           foto nativ-story 20 -demo-feed -demo-story
       - uses: actions/upload-artifact@v4

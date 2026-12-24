@@ -7,7 +7,6 @@ enum RouteGuard {
     static let homePath = "/?variant=following"
     static let searchPath = "/explore/search/"
     static let inboxPath = "/direct/inbox/"
-    static let loginPath = "/accounts/login/"
 
     enum Decision: Equatable {
         case allow

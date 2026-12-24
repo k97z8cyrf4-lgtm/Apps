@@ -14,14 +14,13 @@ struct RemoteImage: View {
     }()
 
     var body: some View {
-        ZStack {
-            Color(.secondarySystemBackground)
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+        // Als overlay, damit ein großes Bild die Ansicht nicht über den Rand hinaus aufzieht.
+        Color(.secondarySystemBackground)
+            .overlay {
+                if let image { Image(uiImage: image).resizable().scaledToFill() }
             }
-        }
-        .clipped()
-        .task(id: url) { await load() }
+            .clipped()
+            .task(id: url) { await load() }
     }
 
     private func load() async {
