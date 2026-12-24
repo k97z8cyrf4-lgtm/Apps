@@ -319,5 +319,23 @@
     return lines.join('\n');
   }
 
-  window.__kg = { create, showNav, diagnose };
+  // Für den nativen Feed. Nur lesend und nur diese drei Adressen, wie die Website selbst sie nutzt.
+  const READABLE = /^\/api\/v1\/feed\/(timeline|reels_tray|reels_media)\/(\?|$)/;
+
+  async function api(path) {
+    if (!READABLE.test(path)) throw new Error('Adresse nicht erlaubt');
+    const token = /(?:^|; )csrftoken=([^;]+)/.exec(document.cookie);
+    const response = await fetch(path, {
+      credentials: 'same-origin',
+      headers: {
+        'X-CSRFToken': token ? token[1] : '',
+        'X-IG-App-ID': '936619743392459',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    return { status: response.status, body: await response.text() };
+  }
+
+  window.__kg = { create, showNav, diagnose, api };
 })();

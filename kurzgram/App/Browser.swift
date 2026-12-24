@@ -9,9 +9,16 @@ final class Browser: NSObject, ObservableObject {
     @Published private(set) var canGoBack = false
     @Published private(set) var errorText: String?
     @Published private(set) var profilePath = UserDefaults.standard.string(forKey: "profile-path")
+    @Published private(set) var isLoggedIn = false
+    /// Eine Instagram-Seite ist geladen, Anfragen für den nativen Feed sind möglich.
+    @Published private(set) var isReady = false
     @Published var notice: String?
 
     let webView: WKWebView
+    private(set) lazy var native = NativeFeed { [weak self] in
+        guard let self else { throw InstagramError.unexpected("App beendet") }
+        return try await self.requestAPI($0)
+    }
 
     private let usage: UsageTimer
     private let world = WKContentWorld.defaultClient
@@ -22,6 +29,14 @@ final class Browser: NSObject, ObservableObject {
 
     /// Gesperrt und gerade nicht in den Nachrichten.
     var showsLock: Bool { usage.isLocked && !RouteGuard.isAllowedWhileLocked(url) }
+
+    /// Der native Feed liegt über der Startseite, alles andere bleibt die Website.
+    var showsNativeFeed: Bool {
+        #if DEBUG
+        if Demo.isActive { return !showsLock }
+        #endif
+        return native.isEnabled && isLoggedIn && !showsLock && url?.path == "/"
+    }
 
     init(usage: UsageTimer) {
         self.usage = usage
@@ -103,9 +118,14 @@ final class Browser: NSObject, ObservableObject {
 
     func copyDiagnosis() {
         Task {
-            let result = await Diagnose.copy(from: webView, in: world)
+            let result = await Diagnose.copy(from: webView, in: world, nativeShape: native.lastShape)
             show(result)
         }
+    }
+
+    func setNativeFeed(_ on: Bool) {
+        native.setEnabled(on)
+        if on { open(RouteGuard.homePath) }
     }
 
     func show(_ text: String) {
@@ -128,6 +148,13 @@ final class Browser: NSObject, ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.canGoBack = $0 }
             .store(in: &observers)
+        native.$isEnabled
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updatePlayback() }
+            .store(in: &observers)
+        native.onWarning = { [weak self] in self?.show($0) }
+        webView.configuration.websiteDataStore.httpCookieStore.add(self)
+        updateLogin()
         usage.$isLocked
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -167,7 +194,32 @@ final class Browser: NSObject, ObservableObject {
     }
 
     private func updatePlayback() {
-        webView.setAllMediaPlaybackSuspended(showsLock)
+        webView.setAllMediaPlaybackSuspended(showsLock || showsNativeFeed)
+    }
+
+    // MARK: Nativer Feed
+
+    private func updateLogin() {
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
+            let loggedIn = cookies.contains {
+                $0.name == "ds_user_id" && !$0.value.isEmpty && $0.domain.hasSuffix("instagram.com")
+            }
+            guard let self, self.isLoggedIn != loggedIn else { return }
+            self.isLoggedIn = loggedIn
+            self.updatePlayback()
+        }
+    }
+
+    /// Fragt aus der geladenen Seite heraus an, also mit der normalen Web-Anmeldung.
+    private func requestAPI(_ path: String) async throws -> [String: Any] {
+        let value = try await webView.callAsyncJavaScript(
+            "return await window.__kg.api(path)", arguments: ["path": path], in: nil, contentWorld: world
+        )
+        guard let answer = value as? [String: Any],
+              let status = answer["status"] as? Int,
+              let body = answer["body"] as? String
+        else { throw InstagramError.unexpected("keine Antwort") }
+        return try InstagramAPI.parse(status: status, body: body)
     }
 
     // MARK: Filter
@@ -249,6 +301,7 @@ extension Browser: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         errorText = nil
+        isReady = webView.url.map(RouteGuard.isInstagram) ?? false
     }
 
     func webView(
@@ -263,7 +316,14 @@ extension Browser: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isReady = false
         webView.reload()
+    }
+}
+
+extension Browser: WKHTTPCookieStoreObserver {
+    nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
+        Task { @MainActor [weak self] in self?.updateLogin() }
     }
 }
 

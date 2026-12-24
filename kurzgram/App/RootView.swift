@@ -3,6 +3,15 @@ import SwiftUI
 struct RootView: View {
     @ObservedObject var browser: Browser
     @ObservedObject var usage: UsageTimer
+    @ObservedObject var native: NativeFeed
+
+    @State private var asksForNativeFeed = false
+
+    init(browser: Browser, usage: UsageTimer) {
+        self.browser = browser
+        self.usage = usage
+        native = browser.native
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -10,6 +19,17 @@ struct RootView: View {
             Divider()
             ZStack {
                 WebView(browser: browser)
+                if native.isEnabled {
+                    NativeFeedView(
+                        feed: native,
+                        isActive: browser.showsNativeFeed && browser.isReady,
+                        openPage: { browser.open($0) },
+                        useWebsite: { browser.setNativeFeed(false) }
+                    )
+                    .opacity(browser.showsNativeFeed ? 1 : 0)
+                    .allowsHitTesting(browser.showsNativeFeed)
+                    .accessibilityHidden(!browser.showsNativeFeed)
+                }
                 if let error = browser.errorText { errorView(error) }
                 if browser.showsLock {
                     LockView { browser.open(RouteGuard.inboxPath) }
@@ -22,6 +42,12 @@ struct RootView: View {
         .background(Color(.systemBackground))
         // Die Tastatur soll die Leiste verdecken, nicht nach oben schieben.
         .ignoresSafeArea(.keyboard)
+        .alert("Nativen Feed ausprobieren?", isPresented: $asksForNativeFeed) {
+            Button("Einschalten") { browser.setNativeFeed(true) }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Er nutzt eine inoffizielle Schnittstelle. Instagram kann Accounts dafür einschränken oder sperren. Teste am besten zuerst mit einem Zweitaccount.")
+        }
     }
 
     // MARK: Oben
@@ -39,7 +65,11 @@ struct RootView: View {
             Spacer()
 
             Menu {
-                Button("Neu laden", systemImage: "arrow.clockwise") { browser.reload() }
+                Button("Neu laden", systemImage: "arrow.clockwise") { reload() }
+                Toggle("Nativer Feed (Versuch)", systemImage: "sparkles", isOn: Binding(
+                    get: { native.isEnabled },
+                    set: { on in if on { asksForNativeFeed = true } else { browser.setNativeFeed(false) } }
+                ))
                 Button("Diagnose kopieren", systemImage: "doc.on.clipboard") { browser.copyDiagnosis() }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 36)
@@ -47,6 +77,10 @@ struct RootView: View {
             .accessibilityLabel("Mehr")
         }
         .padding(.horizontal, 4)
+    }
+
+    private func reload() {
+        if browser.showsNativeFeed { Task { await native.refresh() } } else { browser.reload() }
     }
 
     private var remaining: some View {

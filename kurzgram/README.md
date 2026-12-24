@@ -31,6 +31,15 @@ xcodegen && open Kurzgram.xcodeproj
 
 In Xcode unter **Signing & Capabilities** dein Team wählen, iPhone auswählen, starten.
 
+## Nativer Feed (Versuch)
+
+Oben rechts **⋯ → Nativer Feed**. Feed und Stories sind dann in Swift nachgebaut, alles andere bleibt die Website.
+
+- Nur Lesen: Liken, Kommentieren und Profile öffnen die Website
+- Angesehene Stories werden nicht als gesehen gemeldet
+- Nutzt eine inoffizielle Schnittstelle. **Instagram kann Accounts dafür einschränken oder sperren**, deshalb zuerst mit einem Zweitaccount testen
+- Bremst Instagram die Anfragen, schaltet sich der native Feed selbst ab
+
 ## Anpassen
 
 Zeitlimit und Posts pro Seite stehen in `App/Limits.swift`. Danach neu bauen und installieren.

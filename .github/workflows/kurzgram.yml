@@ -74,18 +74,28 @@ jobs:
           name: Kurzgram-ipa
           path: kurzgram/build/Kurzgram.ipa
           if-no-files-found: error
-      - name: App starten und Bildschirmfoto machen
+      - name: App starten und Bildschirmfotos machen
         run: |
           xcrun simctl bootstatus "$SIMULATOR" -b
           xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/Kurzgram.app
-          xcrun simctl launch "$SIMULATOR" app.kurzgram.privat
-          sleep 25
-          xcrun simctl io "$SIMULATOR" screenshot build/start.png
-          # Schlägt fehl, wenn die App inzwischen abgestürzt ist.
-          xcrun simctl spawn "$SIMULATOR" launchctl list | grep app.kurzgram.privat
+          mkdir -p build/fotos
+          foto() {
+            name=$1; warten=$2; shift 2
+            xcrun simctl launch --terminate-running-process "$SIMULATOR" app.kurzgram.privat "$@"
+            sleep "$warten"
+            xcrun simctl io "$SIMULATOR" screenshot "build/fotos/$name.png"
+            # Schlägt fehl, wenn die App inzwischen abgestürzt ist.
+            xcrun simctl spawn "$SIMULATOR" launchctl list | grep app.kurzgram.privat
+            # Klein auch ins Protokoll, damit man es ohne Herunterladen prüfen kann.
+            sips -Z 1000 -s format jpeg -s formatOptions 45 "build/fotos/$name.png" --out "build/$name.jpg" > /dev/null
+            base64 -i "build/$name.jpg" | fold -w 3000 | sed "s/^/FOTO $name /"
+          }
+          foto start 25
+          foto nativ-feed 6 -demo-feed
+          foto nativ-story 6 -demo-feed -demo-story
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Bildschirmfoto
-          path: kurzgram/build/start.png
+          name: Bildschirmfotos
+          path: kurzgram/build/fotos
           if-no-files-found: ignore

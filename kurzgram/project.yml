@@ -37,6 +37,7 @@ targets:
       - App/Limits.swift
       - App/RouteGuard.swift
       - App/UsageLedger.swift
+      - App/Native/InstagramFeed.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.kurzgram.privat.tests

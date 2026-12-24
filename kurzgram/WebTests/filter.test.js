@@ -162,4 +162,21 @@ describe('Filter', { concurrency: 4 }, () => {
       assert.ok(!report.includes(secret), secret);
     }
   });
+
+  test('nativer Feed darf nur lesen und nur drei Adressen', async () => {
+    const page = await open('/');
+    const seen = [];
+    await page.route('**/api/**', (route) => {
+      seen.push([route.request().method(), new URL(route.request().url()).pathname, route.request().headers()['x-ig-app-id']]);
+      return route.fulfill({ status: 429, contentType: 'application/json', body: '{"feed_items":[]}' });
+    });
+    const answer = await page.evaluate(() => window.__kg.api('/api/v1/feed/timeline/?max_id=a'));
+    assert.deepEqual(answer, { status: 429, body: '{"feed_items":[]}' });
+    assert.deepEqual(seen, [['GET', '/api/v1/feed/timeline/', '936619743392459']]);
+
+    for (const path of ['/api/v1/web/likes/1/like/', '/api/v1/feed/user/1/', 'https://example.com/api/v1/feed/timeline/', '//example.com/api/v1/feed/timeline/']) {
+      await assert.rejects(page.evaluate((p) => window.__kg.api(p), path), /nicht erlaubt/, path);
+    }
+    assert.equal(seen.length, 1);
+  });
 });
