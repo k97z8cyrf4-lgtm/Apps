@@ -35,7 +35,8 @@ jobs:
           BROWSER: ${{ matrix.browser }}
 
   app:
-    runs-on: macos-latest
+    # Intel, weil die Apple-Chip-Macs bei GitHub oft ausgelastet sind und Aufträge dann verfallen.
+    runs-on: macos-26-intel
     timeout-minutes: 40
     env:
       NSUnbufferedIO: "YES"
@@ -46,19 +47,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: xcodegen
-      - name: Simulator wählen
-        run: |
-          id=$(xcrun simctl list devices available -j | python3 -c "
-          import json, sys
-          devices = json.load(sys.stdin)['devices']
-          runtimes = [r for r in devices if '.iOS-' in r]
-          runtimes.sort(key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-')])
-          print(next(d['udid'] for r in reversed(runtimes) for d in devices[r] if d['name'].startswith('iPhone')))")
-          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
-      - name: Testen
-        run: |
-          xcodebuild test -project Kurzgram.xcodeproj -scheme Kurzgram \
-            -destination "id=$SIMULATOR" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: IPA bauen
         run: |
           xcodebuild build -project Kurzgram.xcodeproj -scheme Kurzgram -configuration Release \
@@ -74,6 +62,19 @@ jobs:
           name: Kurzgram-ipa
           path: kurzgram/build/Kurzgram.ipa
           if-no-files-found: error
+      - name: Simulator wählen
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          runtimes = [r for r in devices if '.iOS-' in r]
+          runtimes.sort(key=lambda r: [int(n) for n in r.split('.iOS-')[1].split('-')])
+          print(next(d['udid'] for r in reversed(runtimes) for d in devices[r] if d['name'].startswith('iPhone')))")
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+      - name: Testen
+        run: |
+          xcodebuild test -project Kurzgram.xcodeproj -scheme Kurzgram \
+            -destination "id=$SIMULATOR" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
       - name: App starten und Bildschirmfotos machen
         run: |
           xcrun simctl bootstatus "$SIMULATOR" -b
