@@ -23,6 +23,12 @@
 <script>
   const params = new URLSearchParams(location.search);
   const mode = params.get('mode') || 'observer';
+  if (params.get('nav') === 'layout') {
+    document.querySelector('.bottom').style.position = 'static';
+    const page = document.querySelector('#app > div');
+    page.style.cssText = 'display: flex; flex-direction: column; height: 100vh';
+    document.querySelector('section').style.flex = '1';
+  }
   const virtual = params.has('virtual');
   const main = document.querySelector('main');
   window.loads = 0;

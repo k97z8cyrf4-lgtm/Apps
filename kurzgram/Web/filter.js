@@ -58,6 +58,11 @@
 
   // --- Leiste von Instagram ---------------------------------------------------
 
+  function isBottomBar(element) {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.height < 140 && box.bottom >= innerHeight - 40;
+  }
+
   function findNav() {
     const marked = document.querySelector('[data-kg-nav]');
     if (marked) return marked;
@@ -67,15 +72,16 @@
       while (node && node !== document.body && !node.querySelector('a[href="/"]')) {
         node = node.parentElement;
       }
-      while (node && node !== document.body) {
-        const position = getComputedStyle(node).position;
-        const box = node.getBoundingClientRect();
-        const atBottom = box.bottom >= innerHeight - 8 && box.height > 0 && box.height < 140;
-        if ((position === 'fixed' || position === 'sticky') && atBottom) {
-          node.setAttribute('data-kg-nav', '');
-          return node;
-        }
+      // Das größte Element nehmen, das noch flach ist und unten sitzt. Je nach Seite klebt
+      // die Leiste per position oder steht einfach am Ende des Layouts.
+      let nav = null;
+      while (node && node !== document.body && isBottomBar(node)) {
+        nav = node;
         node = node.parentElement;
+      }
+      if (nav) {
+        nav.setAttribute('data-kg-nav', '');
+        return nav;
       }
     }
     return null;

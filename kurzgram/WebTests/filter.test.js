@@ -116,6 +116,12 @@ describe('Filter', { concurrency: 4 }, () => {
     assert.equal(await page.locator('a[href="/reels/"]').isVisible(), false);
   });
 
+  test('doppelte Leiste wird auch ohne feste Position erkannt', async () => {
+    const page = await open('/explore/?nav=layout');
+    assert.equal(await page.locator('.bottom a[href="/direct/inbox/"]').isVisible(), false);
+    assert.equal(await page.locator('#q').isVisible(), true);
+  });
+
   test('eigenes Profil wird gemeldet', async () => {
     const page = await open('/');
     assert.deepEqual(await page.evaluate(() => window.sent), [{ type: 'profile', path: '/geheimer.name/' }]);

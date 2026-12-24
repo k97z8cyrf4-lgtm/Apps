@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import WebKit
 
 /// Erfundene Inhalte für das Bildschirmfoto im Cloud-Build. Nicht in der fertigen App enthalten.
 @MainActor
@@ -39,6 +40,20 @@ enum Demo {
             commentCount: 7 * number + 3,
             date: Date(timeIntervalSinceNow: -3600 * hours)
         )
+    }
+
+    /// Legt den Aufbau der Seite als Datei ab, damit der Cloud-Build ihn ausgeben kann.
+    static func writeDiagnosis(of webView: WKWebView, in world: WKContentWorld) {
+        guard ProcessInfo.processInfo.arguments.contains("-write-diagnosis") else { return }
+        Task {
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .seconds(5))
+                let script = "window.__kg ? window.__kg.diagnose() : 'Filter fehlt'"
+                let result = try? await webView.evaluateJavaScript(script, in: nil, contentWorld: world)
+                let file = URL.documentsDirectory.appending(path: "diagnose.txt")
+                try? (result as? String ?? "keine Antwort").write(to: file, atomically: true, encoding: .utf8)
+            }
+        }
     }
 
     static func image(for url: URL) -> UIImage {
