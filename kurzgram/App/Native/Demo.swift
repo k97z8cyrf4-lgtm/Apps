@@ -7,32 +7,43 @@ enum Demo {
     static let isActive = ProcessInfo.processInfo.arguments.contains("-demo-feed")
     static let showsStory = ProcessInfo.processInfo.arguments.contains("-demo-story")
 
-    static let stories = ["lina.k", "tom_unterwegs", "cafe.nord", "mira", "jonas.foto"].enumerated().map {
-        StoryReel(id: "\($0.offset + 1)", username: $0.element, avatarURL: url($0.offset), hasUnseen: $0.offset < 3)
+    private static let names = ["lina.k", "tom_unterwegs", "cafe.nord", "mira", "jonas.foto"]
+
+    static let stories: [StoryReel] = names.indices.map { index in
+        StoryReel(id: "\(index + 1)", username: names[index], avatarURL: url(index), hasUnseen: index < 3)
     }
 
-    static let storyItems = (0..<3).map {
-        MediaItem(id: "s\($0)", imageURL: url($0 + 3), videoURL: nil, aspectRatio: 9.0 / 16)
+    static let storyItems: [MediaItem] = (0..<3).map { index in
+        MediaItem(id: "s\(index)", imageURL: url(index + 3), videoURL: nil, aspectRatio: 9.0 / 16)
     }
 
-    static let posts = (0..<14).map { number in
-        Post(
+    static let posts: [Post] = (0..<14).map(post)
+
+    private static func post(_ number: Int) -> Post {
+        let count = number % 2 == 0 ? 3 : 1
+        var media: [MediaItem] = []
+        for index in 0..<count {
+            media.append(MediaItem(
+                id: "\(number)-\(index)", imageURL: url(number + index + 1), videoURL: nil, aspectRatio: 1
+            ))
+        }
+        let hours = Double(number * 5 + 2)
+        return Post(
             id: "\(number)",
             code: "demo\(number)",
             username: stories[number % 5].username,
             avatarURL: url(number % 5),
-            media: (0..<(number % 2 == 0 ? 3 : 1)).map {
-                MediaItem(id: "\(number)-\($0)", imageURL: url(number + $0 + 1), videoURL: nil, aspectRatio: 1)
-            },
+            media: media,
             caption: "Beispieltext für einen Post, damit man sieht, wie lange Beschreibungen umbrechen und gekürzt werden. Antippen zeigt den ganzen Text, der hier noch ein Stück weitergeht.",
-            likeCount: 128 * (number + 1) * (number + 1),
+            likeCount: 128 * (number + 1),
             commentCount: 7 * number + 3,
-            date: Date(timeIntervalSinceNow: -3600 * Double(number * 5 + 2))
+            date: Date(timeIntervalSinceNow: -3600 * hours)
         )
     }
 
     static func image(for url: URL) -> UIImage {
-        let hue = Double((Int(url.host ?? "") ?? 0) * 37 % 100) / 100
+        let number = Int(url.host ?? "") ?? 0
+        let hue = CGFloat(number * 37 % 100) / 100
         let size = CGSize(width: 400, height: 400)
         return UIGraphicsImageRenderer(size: size).image { context in
             UIColor(hue: hue, saturation: 0.35, brightness: 0.8, alpha: 1).setFill()
