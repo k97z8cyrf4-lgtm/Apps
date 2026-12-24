@@ -107,7 +107,9 @@ jobs:
               "https://www.instagram.com$pfad" || true
           done
           diagnose() {
-            sed "s/^/DIAGNOSE $1 /" "$(xcrun simctl get_app_container "$SIMULATOR" app.kurzgram.privat data)/Documents/diagnose.txt" || true
+            datei="$(xcrun simctl get_app_container "$SIMULATOR" app.kurzgram.privat data)/Documents/diagnose.txt"
+            # Danach löschen, sonst erscheint beim nächsten Mal der alte Stand.
+            sed "s/^/DIAGNOSE $1 /" "$datei" && rm "$datei" || true
           }
           foto start 40 -write-diagnosis
           diagnose start

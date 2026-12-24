@@ -63,13 +63,26 @@
     return box.height > 0 && box.height < 140 && box.bottom >= innerHeight - 40;
   }
 
+  // Nur der Pfad zählt: Instagram hängt je nach Seite Zusätze an oder schreibt die Adresse aus.
+  function pathOf(anchor) {
+    try {
+      const url = new URL(anchor.getAttribute('href'), location.origin);
+      return url.origin === location.origin ? url.pathname : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const linksTo = (node, pattern) =>
+    [...node.querySelectorAll('a[href]')].filter((anchor) => pattern.test(pathOf(anchor) || ''));
+
   function findNav() {
     const marked = document.querySelector('[data-kg-nav]');
     if (marked) return marked;
 
-    for (const anchor of document.querySelectorAll('a[href="/reels/"], a[href="/explore/"]')) {
+    for (const anchor of linksTo(document, /^\/(reels|explore)\/?$/)) {
       let node = anchor.parentElement;
-      while (node && node !== document.body && !node.querySelector('a[href="/"]')) {
+      while (node && node !== document.body && !linksTo(node, /^\/$/).length) {
         node = node.parentElement;
       }
       // Das größte Element nehmen, das noch flach ist und unten sitzt. Je nach Seite klebt
@@ -91,7 +104,7 @@
     const nav = findNav();
     if (!nav) return;
     for (const anchor of nav.querySelectorAll('a[href]')) {
-      const match = /^\/([A-Za-z0-9._]{1,30})\/$/.exec(anchor.getAttribute('href'));
+      const match = /^\/([A-Za-z0-9._]{1,30})\/$/.exec(pathOf(anchor) || '');
       if (!match || RESERVED.has(match[1])) continue;
       const path = match[0];
       if (path !== reportedProfile) {
@@ -296,7 +309,10 @@
     try { url = new URL(href, location.origin); } catch { return '?'; }
     if (url.origin !== location.origin) return 'extern';
     const parts = url.pathname.split('/').filter(Boolean);
-    return '/' + parts.map((part) => (PATH_WORDS.has(part) ? part : '*') + '/').join('');
+    // Von Zusätzen nur die Namen, nie die Werte.
+    const extras = [...url.searchParams.keys()].filter((key) => /^[a-z_]{1,20}$/.test(key)).slice(0, 4);
+    return '/' + parts.map((part) => (PATH_WORDS.has(part) ? part : '*') + '/').join('')
+      + (extras.length ? `?${extras.join('&')}` : '') + (url.hash ? '#' : '');
   }
 
   function diagnose() {

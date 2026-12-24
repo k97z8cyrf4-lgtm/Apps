@@ -28,7 +28,7 @@ async function open(url, options = {}) {
   page.errors = [];
   page.on('pageerror', (error) => page.errors.push(error.message));
   await page.route('**/*', (route) => route.fulfill({
-    contentType: 'text/html; charset=utf-8', body: mock, headers: options.headers || {},
+    contentType: 'text/html; charset=utf-8', body: (options.html || ((text) => text))(mock), headers: options.headers || {},
   }));
   await page.addInitScript(() => {
     window.sent = [];
@@ -122,6 +122,19 @@ describe('Filter', { concurrency: 4 }, () => {
     assert.equal(await page.locator('.bottom a[href="/direct/inbox/"]').isVisible(), false);
     assert.equal(await page.locator('#q').isVisible(), true);
   });
+
+  for (const [nav, before, after] of [['Zusatz', '', '?hl=geheim'], ['ausgeschrieben', 'https://www.instagram.com', '']]) {
+    test(`doppelte Leiste wird auch mit anderen Adressen erkannt (${nav})`, async () => {
+      const html = (text) => text.replace(/<div class="bottom">[^]*?<\/div>/, (part) =>
+        part.replace(/href="([^"]*)"/g, `href="${before}$1${after}"`));
+      const page = await open('/', { html });
+      assert.equal(await page.locator('.bottom').isVisible(), false);
+      assert.deepEqual(await page.evaluate(() => window.sent), [{ type: 'profile', path: '/geheimer.name/' }]);
+      const report = await page.evaluate(() => window.__kg.diagnose());
+      assert.ok(!report.includes('geheim'));
+      assert.equal(report.includes('/reels/?hl'), nav === 'Zusatz');
+    });
+  }
 
   test('eigenes Profil wird gemeldet', async () => {
     const page = await open('/');
