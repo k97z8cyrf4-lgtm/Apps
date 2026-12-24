@@ -3,3 +3,5 @@ Freundesfeed.xcodeproj/
 build/
 Payload/
 *.ipa
+build-sim/
+vorschau.png

@@ -103,7 +103,8 @@ final class ZoneRulesTests: XCTestCase {
         XCTAssertNil(ZoneRules.itemRoot("/"))
     }
 
-    func testNavScriptIsBundled() {
+    func testPageScriptsAreBundled() {
         XCTAssertNotNil(Bundle.main.url(forResource: "nav", withExtension: "js"))
+        XCTAssertNotNil(Bundle.main.url(forResource: "ui", withExtension: "js"))
     }
 }

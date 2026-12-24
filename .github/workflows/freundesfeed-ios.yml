@@ -24,8 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Werkzeuge
+      - name: Werkzeuge (Xcode 26 für Liquid Glass)
         run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "::error::Kein Xcode 26 auf dem Runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$XC"
           xcodebuild -version
           brew install xcodegen xcbeautify
 
@@ -41,10 +44,23 @@ jobs:
             | map(.value[]) | map(select(.name | startswith("iPhone")))
             | .[0].udid')
           echo "Simulator: $UDID"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
           xcodebuild test \
             -project Freundesfeed.xcodeproj -scheme Freundesfeed \
-            -destination "id=$UDID" \
+            -destination "id=$UDID" -derivedDataPath build-sim \
             | xcbeautify --renderer github-actions
+
+      - name: Vorschau-Screenshot (Simulator)
+        continue-on-error: true
+        run: |
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl ui "$SIM_UDID" appearance dark || true
+          xcrun simctl status_bar "$SIM_UDID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$SIM_UDID" build-sim/Build/Products/Debug-iphonesimulator/Freundesfeed.app
+          xcrun simctl launch "$SIM_UDID" local.freundesfeed.app
+          sleep 20
+          xcrun simctl io "$SIM_UDID" screenshot vorschau.png
+          ls -lh vorschau.png
 
       - name: IPA bauen (unsigniert)
         run: |
@@ -72,7 +88,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete freundesfeed-latest --yes --cleanup-tag || true
-          gh release create freundesfeed-latest Freundesfeed.ipa \
+          ASSETS="Freundesfeed.ipa"
+          [ -f vorschau.png ] && ASSETS="$ASSETS vorschau.png"
+          gh release create freundesfeed-latest $ASSETS \
             --target "$GITHUB_SHA" --prerelease \
             --title "Freundesfeed (neuester Build)" \
             --notes "Unsignierte IPA von Commit ${GITHUB_SHA::7}. Mit Sideloadly, AltStore o. Ä. signieren und installieren."
